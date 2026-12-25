@@ -1,0 +1,2115 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>TourMate Pro — Asisten Touring & Perawatan Motor</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    :root {
+      --bg-app: #202020;
+      --bg-surface: #2a2a2a;
+      --bg-elevated: #333333;
+      --text-main: #f5f5f5;
+      --text-muted: #b0b0b0;
+      --border-soft: rgba(255, 255, 255, 0.12);
+      --accent: #eab308;
+      --accent-text: #141414;
+      --card-blur: 0px;
+      --card-alpha: 0.96;
+    }
+
+    html.light-theme {
+      --bg-app: #FDF4DC;
+      --bg-surface: #FFF9EA;
+      --bg-elevated: #F5E8C7;
+      --text-main: #1d1b16;
+      --text-muted: #5e5645;
+      --border-soft: rgba(29, 27, 22, 0.14);
+      --accent: #d97706;
+      --accent-text: #ffffff;
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background-color: var(--bg-app);
+      color: var(--text-main);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Arial, sans-serif;
+      transition: background-color 0.25s ease, color 0.25s ease;
+      overflow-x: hidden;
+    }
+
+    .tm-card {
+      background-color: var(--bg-surface);
+      border: 1px solid var(--border-soft);
+      border-radius: 18px;
+      transition: background-color 0.25s ease, border-color 0.25s ease, backdrop-filter 0.25s ease;
+    }
+
+    html.style-liquid .tm-card {
+      background: linear-gradient(145deg, rgba(255,255,255,0.14), rgba(255,255,255,0.04));
+      backdrop-filter: blur(18px) saturate(160%);
+      -webkit-backdrop-filter: blur(18px) saturate(160%);
+      border-color: rgba(255,255,255,0.22);
+    }
+
+    html.light-theme.style-liquid .tm-card {
+      background: linear-gradient(145deg, rgba(255,253,245,0.82), rgba(253,244,220,0.55));
+      border-color: rgba(29,27,22,0.16);
+    }
+
+    html.style-blur .tm-card {
+      background-color: rgba(42, 42, 42, 0.72);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+    }
+
+    html.light-theme.style-blur .tm-card {
+      background-color: rgba(255, 249, 234, 0.76);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+    }
+
+    .tm-subcard {
+      background-color: var(--bg-elevated);
+      border: 1px solid var(--border-soft);
+      border-radius: 14px;
+    }
+
+    .tm-muted { color: var(--text-muted); }
+
+    .tm-btn-accent {
+      background-color: var(--accent);
+      color: var(--accent-text);
+      font-weight: 700;
+    }
+
+    .slash-zero {
+      position: relative;
+      display: inline-block;
+      line-height: 1;
+    }
+    .slash-zero::after {
+      content: "";
+      position: absolute;
+      left: 50%;
+      top: 6%;
+      width: 5px;
+      height: 88%;
+      background-color: currentColor;
+      transform: translateX(-50%) rotate(22deg);
+      border-radius: 999px;
+    }
+
+    #drawerOverlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.55);
+      z-index: 60;
+      display: none;
+    }
+    #drawerOverlay.open { display: block; }
+
+    #sideDrawer {
+      position: fixed;
+      top: 0;
+      left: 0;
+      bottom: 0;
+      width: min(380px, 90vw);
+      background-color: var(--bg-app);
+      border-right: 1px solid var(--border-soft);
+      z-index: 70;
+      transform: translateX(-100%);
+      transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+      overflow-y: auto;
+      padding: 18px;
+    }
+    #sideDrawer.open { transform: translateX(0); }
+
+    #toastBox {
+      position: fixed;
+      bottom: 84px;
+      left: 50%;
+      transform: translateX(-50%) translateY(16px);
+      background: #111827;
+      color: #ffffff;
+      border: 1px solid rgba(255,255,255,0.16);
+      padding: 10px 16px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      z-index: 95;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      max-width: 90vw;
+      text-align: center;
+    }
+    #toastBox.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    @media (min-width: 768px) {
+      #toastBox { bottom: 24px; }
+    }
+  </style>
+</head>
+<body>
+  <div id="appShell" class="min-h-screen flex flex-col pb-20 md:pb-8">
+    <!-- Header -->
+    <header class="sticky top-0 z-40 border-b border-[var(--border-soft)] bg-[var(--bg-app)]/95 backdrop-blur">
+      <div class="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <button id="btnOpenDrawer" type="button" class="p-2.5 rounded-xl tm-subcard hover:opacity-90 shrink-0" aria-label="Menu">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+              <line x1="3" y1="6" x2="21" y2="6"></line>
+              <line x1="3" y1="12" x2="21" y2="12"></line>
+              <line x1="3" y1="18" x2="21" y2="18"></line>
+            </svg>
+          </button>
+          <div class="w-9 h-9 rounded-xl flex items-center justify-center shrink-0" style="background: linear-gradient(135deg, #f97316, #eab308); color: #111;">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 20v-6"></path>
+              <path d="M5 14a7 7 0 0 1 14 0"></path>
+              <path d="m12 14 4-4"></path>
+            </svg>
+          </div>
+          <div class="min-w-0">
+            <div class="flex items-center gap-1.5">
+              <span class="font-extrabold text-base tracking-tight truncate">TourMate</span>
+              <span class="text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-amber-500 text-black">PRO</span>
+            </div>
+            <p id="lblSubtitle" class="text-[11px] tm-muted truncate">GPS Tracker & Perawatan Motor</p>
+          </div>
+        </div>
+
+        <!-- Desktop Tabs -->
+        <nav class="hidden md:flex items-center gap-1 tm-subcard p-1">
+          <button type="button" data-tab="gps" class="nav-btn px-3 py-1.5 rounded-lg text-xs font-bold" data-i18n="tabGps">GPS</button>
+          <button type="button" data-tab="service" class="nav-btn px-3 py-1.5 rounded-lg text-xs font-bold" data-i18n="tabService">Servis</button>
+          <button type="button" data-tab="fuel" class="nav-btn px-3 py-1.5 rounded-lg text-xs font-bold" data-i18n="tabFuel">SPBU</button>
+          <button type="button" data-tab="room" class="nav-btn px-3 py-1.5 rounded-lg text-xs font-bold" data-i18n="tabRoom">Room</button>
+          <button type="button" data-tab="history" class="nav-btn px-3 py-1.5 rounded-lg text-xs font-bold" data-i18n="tabHistory">Riwayat</button>
+        </nav>
+
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button id="btnQuickTheme" type="button" class="p-2.5 rounded-xl tm-subcard hover:opacity-90" title="Tema">
+            <svg id="iconSun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="4"></circle>
+              <path d="M12 2v2"></path><path d="M12 20v2"></path>
+              <path d="m4.93 4.93 1.41 1.41"></path><path d="m17.66 17.66 1.41 1.41"></path>
+              <path d="M2 12h2"></path><path d="M20 12h2"></path>
+              <path d="m6.34 17.66-1.41 1.41"></path><path d="m19.07 4.93-1.41 1.41"></path>
+            </svg>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Container -->
+    <main class="max-w-6xl w-full mx-auto px-4 pt-4 flex-1 space-y-4">
+      <!-- Service Alert Banner -->
+      <div id="serviceAlertBox" class="hidden tm-card p-3.5 border-amber-500/60 flex items-center justify-between gap-3">
+        <div class="text-xs sm:text-sm">
+          <span class="font-extrabold text-amber-400" data-i18n="alertServiceTitle">Peringatan Servis:</span>
+          <span id="serviceAlertText" class="ml-1"></span>
+        </div>
+        <button type="button" onclick="switchTab('service')" class="px-3 py-1.5 rounded-lg text-xs font-bold tm-btn-accent shrink-0" data-i18n="btnCheckService">Cek Servis</button>
+      </div>
+
+      <!-- TAB 1: GPS & SPEEDOMETER -->
+      <section id="tab-gps" class="tab-panel space-y-4">
+        <!-- GPS Status Bar -->
+        <div class="tm-card p-3.5 flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-3 min-w-0">
+            <span id="gpsDot" class="w-3 h-3 rounded-full bg-zinc-500 shrink-0"></span>
+            <div class="min-w-0">
+              <div id="gpsStatusLabel" class="text-xs font-extrabold tracking-wide uppercase" data-i18n="gpsStandby">GPS SIAGA</div>
+              <div id="gpsCoordLabel" class="text-xs tm-muted truncate">Koordinat: -6.87050, 109.03550</div>
+            </div>
+          </div>
+          <div class="flex items-center gap-2">
+            <button id="btnDrawerHint" type="button" class="px-3 py-2 rounded-xl text-xs font-bold tm-subcard" data-i18n="btnThemeMenu">Geser / Menu Tema</button>
+            <button id="btnCenterMap" type="button" class="px-3 py-2 rounded-xl text-xs font-bold tm-subcard" data-i18n="btnCenterMap">Pusatkan Peta</button>
+          </div>
+        </div>
+
+        <!-- Vehicle Selector & Customizer -->
+        <div class="relative">
+          <div class="tm-card p-3 flex items-center justify-between gap-2">
+            <button id="btnVehicleDropdown" type="button" class="flex items-center gap-3 flex-1 min-w-0 text-left">
+              <span id="activeVehicleBadge" class="w-9 h-9 rounded-full tm-subcard flex items-center justify-center font-extrabold text-sm shrink-0">H</span>
+              <div class="min-w-0">
+                <div id="activeVehicleName" class="font-extrabold text-sm sm:text-base tracking-wide truncate">HONDA VARIO 160</div>
+                <div id="activeVehicleType" class="text-[11px] tm-muted truncate">Motor</div>
+              </div>
+            </button>
+            <div class="flex items-center gap-2.5 shrink-0">
+              <button id="btnEditVehicle" type="button" class="px-2.5 py-1.5 rounded-lg text-[11px] font-extrabold tm-subcard" data-i18n="btnEdit">EDIT</button>
+              <span id="activeVehicleOdo" class="font-extrabold text-sm sm:text-base text-amber-400">0 KM</span>
+            </div>
+          </div>
+
+          <!-- Dropdown List -->
+          <div id="vehicleDropdownMenu" class="hidden absolute left-0 right-0 mt-2 tm-card p-2 z-30 shadow-2xl space-y-1">
+            <div id="vehicleListItems" class="space-y-1"></div>
+            <button id="btnOpenAddVehicle" type="button" class="w-full flex items-center gap-3 p-2.5 rounded-xl hover:bg-white/5 text-left">
+              <span class="w-8 h-8 rounded-full bg-amber-400 text-black flex items-center justify-center font-black text-lg leading-none">+</span>
+              <span class="font-bold text-sm" data-i18n="addVehicle">Tambah kendaraan</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Reference Telemetry Card -->
+        <div class="tm-card p-5 sm:p-6">
+          <div class="grid grid-cols-3 items-center gap-2 text-center">
+            <!-- Left Metrics -->
+            <div class="text-left space-y-4">
+              <div>
+                <div class="text-xs tm-muted" data-i18n="lblDuration">Durasi :</div>
+                <div id="tripDuration" class="text-base sm:text-xl font-extrabold">00:00</div>
+              </div>
+              <div>
+                <div class="text-xs tm-muted" data-i18n="lblAvgSpeed">Average speed :</div>
+                <div id="tripAvgSpeed" class="text-sm sm:text-lg font-extrabold">0 kmph</div>
+              </div>
+            </div>
+
+            <!-- Center Speedometer -->
+            <div class="flex flex-col items-center justify-center py-1">
+              <div id="speedDisplay" class="text-6xl sm:text-7xl font-black tracking-tight">
+                <span class="slash-zero">0</span>
+              </div>
+              <div id="speedUnitDisplay" class="text-sm sm:text-base font-extrabold text-amber-400 mt-1">Km/h</div>
+              <div id="odoSubDisplay" class="text-xs sm:text-sm font-bold text-amber-300/90 mt-0.5">0 KM</div>
+            </div>
+
+            <!-- Right Metrics -->
+            <div class="text-right space-y-4">
+              <div>
+                <div class="text-xs tm-muted" data-i18n="lblDistance">: Jarak</div>
+                <div id="tripDistance" class="text-base sm:text-xl font-extrabold">0 km</div>
+              </div>
+              <div>
+                <div class="text-xs tm-muted" data-i18n="lblMaxSpeed">: Max speed</div>
+                <div id="tripMaxSpeed" class="text-sm sm:text-lg font-extrabold">0 kmph</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3 mt-6">
+            <button id="btnCalibrateGps" type="button" class="py-3 px-4 rounded-2xl tm-subcard font-bold text-sm" data-i18n="btnCalibrate">Kalibrasi GPS</button>
+            <button id="btnToggleTrip" type="button" class="py-3 px-4 rounded-2xl tm-btn-accent font-extrabold text-sm" data-i18n="btnStartTrip">▶ Mulai perjalanan</button>
+          </div>
+        </div>
+
+
+        <!-- Map -->
+        <div class="tm-card overflow-hidden">
+          <div id="mapContainer" class="w-full h-72 sm:h-80 relative bg-zinc-800"></div>
+        </div>
+      </section>
+
+      <!-- TAB 2: SERVICE REMINDER -->
+      <section id="tab-service" class="tab-panel hidden space-y-4">
+        <div class="tm-card p-4 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="font-extrabold text-base sm:text-lg" data-i18n="srvTitle">Pengingat Servis Mesin Otomatis</h2>
+            <p id="srvOdoSubtitle" class="text-xs tm-muted">Dihitung otomatis dari odometer saat ini: 0 km</p>
+          </div>
+          <button id="btnAddService" type="button" class="px-4 py-2.5 rounded-xl text-xs font-extrabold tm-btn-accent" data-i18n="btnAddComponent">+ Tambah Komponen</button>
+        </div>
+
+        <div id="serviceCardsList" class="grid grid-cols-1 md:grid-cols-2 gap-3.5"></div>
+
+        <div class="tm-card p-4 space-y-2.5">
+          <h3 class="font-extrabold text-sm" data-i18n="srvLogTitle">Catatan Penggantian Servis</h3>
+          <div id="serviceLogList" class="space-y-2 text-xs"></div>
+        </div>
+      </section>
+
+      <!-- TAB 3: NEARBY FUEL STATIONS -->
+      <section id="tab-fuel" class="tab-panel hidden space-y-4">
+        <div class="tm-card p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="font-extrabold text-base sm:text-lg" data-i18n="fuelTitle">Pelacak SPBU Terdekat & Searah</h2>
+              <p class="text-xs tm-muted" data-i18n="fuelDesc">Cari pom bensin di sekitar koordinat aktif atau arah perjalanan Anda.</p>
+            </div>
+            <button id="btnSearchFuel" type="button" class="px-4 py-2 rounded-xl text-xs font-extrabold tm-btn-accent" data-i18n="btnFindFuel">Cari SPBU</button>
+          </div>
+          <div class="flex flex-wrap gap-2 text-xs">
+            <select id="fuelRadiusSelect" class="tm-subcard px-3 py-2 font-bold outline-none">
+              <option value="3000">3 km</option>
+              <option value="5000" selected>5 km</option>
+              <option value="10000">10 km</option>
+            </select>
+            <select id="fuelDirectionFilter" class="tm-subcard px-3 py-2 font-bold outline-none">
+              <option value="all" data-i18n="fuelDirAll">Semua Arah</option>
+              <option value="ahead" data-i18n="fuelDirAhead">Searah / Depan</option>
+            </select>
+          </div>
+        </div>
+        <div id="fuelList" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+      </section>
+
+      <!-- TAB 4: DISCORD-STYLE CONVOY ROOM -->
+      <section id="tab-room" class="tab-panel hidden space-y-4">
+        <div class="tm-card p-4 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="font-extrabold text-base sm:text-lg" data-i18n="roomTitle">Room Touring (Gaya Discord)</h2>
+            <p class="text-xs tm-muted" data-i18n="roomDesc">Buat room konvoi, bagikan posisi GPS, dan ngobrol teks/suara bersama rombongan.</p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button id="btnCreateRoom" type="button" class="px-3.5 py-2 rounded-xl text-xs font-extrabold tm-btn-accent" data-i18n="btnCreateRoom">+ Buat Room</button>
+            <div class="flex items-center gap-1.5">
+              <input id="joinRoomCodeInput" type="text" maxlength="6" placeholder="KODE" class="tm-subcard px-3 py-2 text-xs font-bold uppercase w-24 outline-none" />
+              <button id="btnJoinRoom" type="button" class="px-3 py-2 rounded-xl text-xs font-extrabold bg-indigo-600 text-white" data-i18n="btnJoinRoom">Gabung</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="roomEmptyState" class="tm-card p-8 text-center space-y-2">
+          <div class="font-extrabold text-base" data-i18n="roomEmptyTitle">Belum Ada Room Aktif</div>
+          <p class="text-xs tm-muted max-w-md mx-auto" data-i18n="roomEmptyDesc">Buat room baru untuk mendapatkan kode 6 karakter atau masukkan kode undangan teman touring Anda.</p>
+        </div>
+
+        <div id="roomWorkspace" class="hidden grid grid-cols-1 lg:grid-cols-12 gap-3.5">
+          <!-- Rooms & Channels -->
+          <div class="lg:col-span-3 tm-card p-3 space-y-3">
+            <div>
+              <div class="text-[11px] font-extrabold uppercase tm-muted mb-1.5" data-i18n="lblRooms">Daftar Room</div>
+              <div id="roomList" class="space-y-1"></div>
+            </div>
+            <div class="border-t border-[var(--border-soft)] pt-3 space-y-1.5">
+              <div class="text-[11px] font-extrabold uppercase tm-muted" data-i18n="lblChannels">Channel</div>
+              <button type="button" onclick="selectChannel('general')" id="chGeneralBtn" class="w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-bold bg-white/10"># obrolan-konvoi</button>
+              <button type="button" onclick="selectChannel('gps')" id="chGpsBtn" class="w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-bold hover:bg-white/5"># titik-gps-spbu</button>
+              <button type="button" onclick="selectChannel('voice')" id="chVoiceBtn" class="w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-bold hover:bg-white/5">🔊 Voice Touring</button>
+            </div>
+            <div class="border-t border-[var(--border-soft)] pt-3 space-y-2">
+              <div class="flex items-center justify-between text-xs">
+                <span class="font-bold" data-i18n="lblVoiceStatus">Voice Channel</span>
+                <span id="voiceConnBadge" class="text-[11px] px-2 py-0.5 rounded bg-zinc-700 text-zinc-200">Off</span>
+              </div>
+              <div class="grid grid-cols-3 gap-1.5 text-xs font-bold">
+                <button id="btnToggleVoice" type="button" class="py-1.5 rounded-lg bg-emerald-600 text-white" data-i18n="btnConnect">Masuk</button>
+                <button id="btnToggleMute" type="button" class="py-1.5 rounded-lg tm-subcard" data-i18n="btnMute">Mute</button>
+                <button id="btnToggleDeafen" type="button" class="py-1.5 rounded-lg tm-subcard" data-i18n="btnDeafen">Deafen</button>
+              </div>
+              <button id="btnPtt" type="button" class="w-full py-2.5 rounded-xl text-xs font-extrabold bg-amber-500 text-black active:scale-95" data-i18n="btnPtt">🎙 Tahan Bicara (PTT)</button>
+            </div>
+          </div>
+
+          <!-- Chat / Voice Area -->
+          <div class="lg:col-span-6 tm-card p-3.5 flex flex-col justify-between min-h-[360px]">
+            <div class="flex items-center justify-between border-b border-[var(--border-soft)] pb-2.5 mb-3">
+              <div>
+                <div id="activeRoomTitle" class="font-extrabold text-sm">Room</div>
+                <div id="activeRoomCode" class="text-[11px] text-amber-400 font-bold"></div>
+              </div>
+              <button id="btnShareGpsRoom" type="button" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-sky-600 text-white" data-i18n="btnShareGps">Kirim GPS</button>
+            </div>
+
+            <div id="roomMessages" class="flex-1 space-y-2 overflow-y-auto max-h-64 pr-1 text-xs"></div>
+
+            <form id="roomChatForm" class="mt-3 pt-2.5 border-t border-[var(--border-soft)] flex gap-2">
+              <input id="roomChatInput" type="text" placeholder="Ketik pesan ke rombongan..." class="flex-1 tm-subcard px-3 py-2 text-xs outline-none" />
+              <button type="submit" class="px-4 py-2 rounded-xl text-xs font-extrabold tm-btn-accent" data-i18n="btnSend">Kirim</button>
+            </form>
+          </div>
+
+          <!-- Members Sidebar -->
+          <div class="lg:col-span-3 tm-card p-3 space-y-2">
+            <div class="text-[11px] font-extrabold uppercase tm-muted" data-i18n="lblMembers">Anggota Room</div>
+            <div id="roomMembersList" class="space-y-2 text-xs"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 5: HISTORY & NEW USER RESET -->
+      <section id="tab-history" class="tab-panel hidden space-y-4">
+        <div class="tm-card p-4 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="font-extrabold text-base sm:text-lg" data-i18n="histTitle">Riwayat Perjalanan & Backup</h2>
+            <p class="text-xs tm-muted" data-i18n="histDesc">Pantau trip yang selesai, ekspor JSON, atau reset data seperti pengguna baru.</p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button id="btnExportJson" type="button" class="px-3.5 py-2 rounded-xl text-xs font-bold tm-subcard" data-i18n="btnExport">Export JSON</button>
+            <button id="btnResetHistoryTab" type="button" class="px-3.5 py-2 rounded-xl text-xs font-extrabold bg-rose-600 text-white" data-i18n="btnResetNewUser">Reset Data (Pengguna Baru)</button>
+          </div>
+        </div>
+        <div id="historyList" class="space-y-2.5"></div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Mobile Bottom Nav -->
+  <nav class="md:hidden fixed bottom-0 inset-x-0 z-40 border-t border-[var(--border-soft)] bg-[var(--bg-app)]/95 backdrop-blur">
+    <div class="grid grid-cols-5 py-1.5 text-center">
+      <button type="button" data-tab="gps" class="mob-nav flex flex-col items-center gap-0.5 py-1 text-[11px] font-bold">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="3 11 22 2 13 21 11 13 3 11"></polygon></svg>
+        <span data-i18n="tabGps">GPS</span>
+      </button>
+      <button type="button" data-tab="service" class="mob-nav flex flex-col items-center gap-0.5 py-1 text-[11px] font-bold">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"></path></svg>
+        <span data-i18n="tabService">Servis</span>
+      </button>
+      <button type="button" data-tab="fuel" class="mob-nav flex flex-col items-center gap-0.5 py-1 text-[11px] font-bold">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 22h12"></path><path d="M4 9h10v13H4z"></path><path d="M14 13h2a2 2 0 0 1 2 2v3a2 2 0 0 0 4 0v-7l-3-3"></path></svg>
+        <span data-i18n="tabFuel">SPBU</span>
+      </button>
+      <button type="button" data-tab="room" class="mob-nav flex flex-col items-center gap-0.5 py-1 text-[11px] font-bold">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
+        <span data-i18n="tabRoom">Room</span>
+      </button>
+      <button type="button" data-tab="history" class="mob-nav flex flex-col items-center gap-0.5 py-1 text-[11px] font-bold">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+        <span data-i18n="tabHistory">Riwayat</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- Slide-out Drawer (Swipe Right / Menu Button) -->
+  <div id="drawerOverlay"></div>
+  <aside id="sideDrawer" class="space-y-5">
+    <div class="flex items-center justify-between border-b border-[var(--border-soft)] pb-3">
+      <div>
+        <div class="font-extrabold text-base" data-i18n="drawerTitle">Menu, Tema & Pengaturan</div>
+        <div class="text-[11px] tm-muted" data-i18n="drawerSubtitle">Geser ke kiri atau tutup untuk kembali</div>
+      </div>
+      <button id="btnCloseDrawer" type="button" class="p-2 rounded-xl tm-subcard font-bold text-xs">✕</button>
+    </div>
+
+    <!-- Separate Theme Section -->
+    <div class="tm-card p-3.5 space-y-3">
+      <div class="text-xs font-extrabold uppercase tracking-wider text-amber-400" data-i18n="secTheme">Tema</div>
+
+      <div>
+        <div class="text-xs font-bold mb-1.5" data-i18n="lblBgTheme">Warna Latar</div>
+        <div class="grid grid-cols-2 gap-2">
+          <button id="btnThemeDark" type="button" class="p-2.5 rounded-xl tm-subcard text-left">
+            <div class="text-xs font-extrabold" data-i18n="themeDark">Gelap</div>
+            <div class="text-[11px] tm-muted">#202020</div>
+          </button>
+          <button id="btnThemeLight" type="button" class="p-2.5 rounded-xl tm-subcard text-left">
+            <div class="text-xs font-extrabold" data-i18n="themeLight">Terang</div>
+            <div class="text-[11px] tm-muted">#FDF4DC</div>
+          </button>
+        </div>
+      </div>
+
+      <div>
+        <div class="text-xs font-bold mb-1.5" data-i18n="lblUiStyle">Tampilan Interface (Menu & Servis)</div>
+        <div class="space-y-1.5">
+          <button type="button" data-uistyle="follow" class="uistyle-btn w-full p-2.5 rounded-xl tm-subcard flex items-center justify-between text-xs font-bold">
+            <span data-i18n="uiFollow">1. Mengikuti Tema Latar</span>
+            <span class="text-[10px] tm-muted">Solid</span>
+          </button>
+          <button type="button" data-uistyle="liquid" class="uistyle-btn w-full p-2.5 rounded-xl tm-subcard flex items-center justify-between text-xs font-bold">
+            <span data-i18n="uiLiquid">2. Liquid Glass</span>
+            <span class="text-[10px] tm-muted">Glossy</span>
+          </button>
+          <button type="button" data-uistyle="blur" class="uistyle-btn w-full p-2.5 rounded-xl tm-subcard flex items-center justify-between text-xs font-bold">
+            <span data-i18n="uiBlur">3. Blur</span>
+            <span class="text-[10px] tm-muted">Frosted</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Separate Settings Section -->
+    <div class="tm-card p-3.5 space-y-3.5">
+      <div class="text-xs font-extrabold uppercase tracking-wider text-sky-400" data-i18n="secSettings">Pengaturan</div>
+
+      <div>
+        <div class="text-xs font-bold mb-1.5" data-i18n="lblUnit">Satuan Kecepatan & Jarak</div>
+        <div class="grid grid-cols-2 gap-2">
+          <button type="button" data-unit="kmh" class="unit-btn py-2 px-2.5 rounded-xl tm-subcard text-xs font-extrabold">km/h & km</button>
+          <button type="button" data-unit="mph" class="unit-btn py-2 px-2.5 rounded-xl tm-subcard text-xs font-extrabold">mill/h & mi</button>
+        </div>
+      </div>
+
+      <div>
+        <label for="langSelect" class="block text-xs font-bold mb-1.5" data-i18n="lblLang">Bahasa / Language</label>
+        <select id="langSelect" class="w-full tm-subcard px-3 py-2 text-xs font-bold outline-none">
+          <option value="id">Indonesia</option>
+          <option value="en">English</option>
+          <option value="ja">日本語</option>
+          <option value="ru">Русский</option>
+        </select>
+      </div>
+
+      <div class="border-t border-[var(--border-soft)] pt-3 space-y-2">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-extrabold" data-i18n="lblBtIntercom">Pairing Headset Bluetooth & Intercom</span>
+          <span id="btStatusBadge" class="text-[10px] px-2 py-0.5 rounded bg-zinc-700 text-zinc-200">Siaga</span>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <input id="btDeviceInput" type="text" placeholder="Nama Headset / Intercom" class="tm-subcard px-2.5 py-2 text-xs outline-none" />
+          <select id="intercomChannelSelect" class="tm-subcard px-2 py-2 text-xs font-bold outline-none">
+            <option value="CH-1">Intercom CH-1</option>
+            <option value="CH-2">Intercom CH-2</option>
+            <option value="MESH">Mesh Group</option>
+          </select>
+        </div>
+        <button id="btnPairBt" type="button" class="w-full py-2 rounded-xl text-xs font-extrabold bg-indigo-600 text-white" data-i18n="btnPairBt">Hubungkan / Pair Perangkat</button>
+        <label class="flex items-center justify-between text-xs pt-1">
+          <span data-i18n="lblAutoDuck">Auto-Ducking & Sidetone</span>
+          <input id="chkAutoDuck" type="checkbox" checked class="w-4 h-4 accent-amber-500" />
+        </label>
+      </div>
+
+      <div class="border-t border-[var(--border-soft)] pt-3 space-y-2.5">
+        <div class="text-xs font-extrabold" data-i18n="lblVoiceIo">Input & Output Suara (Room Voice)</div>
+        <div>
+          <label class="block text-[11px] tm-muted mb-1" data-i18n="lblMicIn">Input Mikrofon</label>
+          <select id="micSourceSelect" class="w-full tm-subcard px-2.5 py-2 text-xs font-bold outline-none">
+            <option value="boom">Helm Boom Mic (Bluetooth/Intercom)</option>
+            <option value="phone">Mikrofon Ponsel</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-[11px] tm-muted mb-1" data-i18n="lblSpeakerOut">Output Speaker / Headset</label>
+          <select id="speakerOutSelect" class="w-full tm-subcard px-2.5 py-2 text-xs font-bold outline-none">
+            <option value="headset">Stereo Helmet Speaker</option>
+            <option value="speaker">Speaker Ponsel</option>
+          </select>
+        </div>
+        <div>
+          <div class="flex justify-between text-[11px] mb-1">
+            <span data-i18n="lblMicSens">Sensitivitas Mic</span>
+            <span id="micSensVal">80%</span>
+          </div>
+          <input id="micSensRange" type="range" min="10" max="100" value="80" class="w-full accent-amber-500" />
+        </div>
+        <div>
+          <div class="flex justify-between text-[11px] mb-1">
+            <span data-i18n="lblOutVol">Volume Output</span>
+            <span id="outVolVal">85%</span>
+          </div>
+          <input id="outVolRange" type="range" min="0" max="100" value="85" class="w-full accent-sky-500" />
+        </div>
+        <div class="grid grid-cols-2 gap-2 pt-1">
+          <button id="btnTestMic" type="button" class="py-2 rounded-xl text-xs font-bold tm-subcard" data-i18n="btnTestMic">Tes Mic</button>
+          <button id="btnTestAudio" type="button" class="py-2 rounded-xl text-xs font-bold bg-amber-500 text-black font-extrabold" data-i18n="btnTestAudio">Tes Audio</button>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Modal: Add / Edit Vehicle -->
+  <div id="vehicleModal" class="fixed inset-0 z-80 hidden items-center justify-center bg-black/70 p-4">
+    <div class="tm-card w-full max-w-md p-5 space-y-3.5">
+      <h3 id="vehicleModalTitle" class="font-extrabold text-base" data-i18n="modalVehTitle">Data Kendaraan</h3>
+      <div>
+        <label class="block text-xs font-bold mb-1" data-i18n="lblVehName">Nama Kendaraan</label>
+        <input id="vehNameInput" type="text" placeholder="Contoh: HONDA VARIO 160" class="w-full tm-subcard px-3 py-2 text-sm font-bold outline-none" />
+      </div>
+      <div class="grid grid-cols-2 gap-2.5">
+        <div>
+          <label class="block text-xs font-bold mb-1" data-i18n="lblVehBadge">Badge (1-2 Huruf)</label>
+          <input id="vehBadgeInput" type="text" maxlength="2" placeholder="H" class="w-full tm-subcard px-3 py-2 text-sm font-extrabold uppercase outline-none" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold mb-1" data-i18n="lblVehType">Moda Kendaraan</label>
+          <select id="vehTypeInput" class="w-full tm-subcard px-3 py-2 text-sm font-bold outline-none">
+            <option value="Motor">Motor</option>
+            <option value="Mobil">Mobil</option>
+          </select>
+        </div>
+      </div>
+      <div>
+        <label id="lblVehOdo" class="block text-xs font-bold mb-1" data-i18n="lblVehOdo">Kilometer / Odometer Saat Ini</label>
+        <input id="vehOdoInput" type="number" min="0" step="0.1" value="0" class="w-full tm-subcard px-3 py-2 text-sm font-bold outline-none" />
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button id="btnCancelVehModal" type="button" class="px-4 py-2 rounded-xl text-xs font-bold tm-subcard" data-i18n="btnCancel">Batal</button>
+        <button id="btnSaveVehModal" type="button" class="px-4 py-2 rounded-xl text-xs font-extrabold tm-btn-accent" data-i18n="btnSave">Simpan</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Add / Edit Service Component -->
+  <div id="serviceModal" class="fixed inset-0 z-80 hidden items-center justify-center bg-black/70 p-4">
+    <div class="tm-card w-full max-w-md p-5 space-y-3.5">
+      <h3 class="font-extrabold text-base" data-i18n="modalSrvTitle">Komponen Servis</h3>
+      <div>
+        <label class="block text-xs font-bold mb-1" data-i18n="lblSrvName">Nama Komponen</label>
+        <input id="srvNameInput" type="text" placeholder="Contoh: Oli Mesin / Ban / CVT" class="w-full tm-subcard px-3 py-2 text-sm font-bold outline-none" />
+      </div>
+      <div>
+        <label class="block text-xs font-bold mb-1" data-i18n="lblSrvInterval">Interval Ganti (km)</label>
+        <input id="srvIntervalInput" type="number" min="100" step="100" value="2000" class="w-full tm-subcard px-3 py-2 text-sm font-bold outline-none" />
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button id="btnCancelSrvModal" type="button" class="px-4 py-2 rounded-xl text-xs font-bold tm-subcard" data-i18n="btnCancel">Batal</button>
+        <button id="btnSaveSrvModal" type="button" class="px-4 py-2 rounded-xl text-xs font-extrabold tm-btn-accent" data-i18n="btnSave">Simpan</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toastBox"></div>
+
+  <script>
+    (function () {
+      const memStorage = {};
+      function safeGet(key, fallback) {
+        try {
+          const val = window.localStorage.getItem(key);
+          return val === null ? fallback : val;
+        } catch (_) {
+          return Object.prototype.hasOwnProperty.call(memStorage, key) ? memStorage[key] : fallback;
+        }
+      }
+      function safeSet(key, val) {
+        try {
+          window.localStorage.setItem(key, val);
+        } catch (_) {
+          memStorage[key] = val;
+        }
+      }
+      function safeRemove(key) {
+        try {
+          window.localStorage.removeItem(key);
+        } catch (_) {
+          delete memStorage[key];
+        }
+      }
+
+      function showToast(msg) {
+        const box = document.getElementById("toastBox");
+        if (!box) return;
+        box.textContent = msg;
+        box.classList.add("show");
+        clearTimeout(window.__toastTimer);
+        window.__toastTimer = setTimeout(() => box.classList.remove("show"), 2600);
+      }
+
+      window.onerror = function (msg) {
+        if (typeof msg === "string" && msg.indexOf("ResizeObserver") !== -1) return true;
+        return false;
+      };
+      window.addEventListener("unhandledrejection", function (e) {
+        if (e && typeof e.preventDefault === "function") e.preventDefault();
+      });
+
+      const STORAGE_KEY = "TOURMATE_PRO_STATE_V1";
+
+      const I18N = {
+        id: {
+          subtitle: "GPS Tracker & Perawatan Motor",
+          tabGps: "GPS", tabService: "Servis", tabFuel: "SPBU", tabRoom: "Room", tabHistory: "Riwayat",
+          gpsStandby: "GPS SIAGA", gpsActive: "TRACKING AKTIF", gpsPaused: "TRACKING DIJEDA",
+          coordPrefix: "Koordinat",
+          btnThemeMenu: "Geser / Menu Tema", btnCenterMap: "Pusatkan Peta", btnEdit: "EDIT",
+          addVehicle: "Tambah kendaraan",
+          lblDuration: "Durasi :", lblAvgSpeed: "Average speed :", lblDistance: ": Jarak", lblMaxSpeed: ": Max speed",
+          btnCalibrate: "Kalibrasi GPS", btnStartTrip: "▶ Mulai perjalanan", btnStopTrip: "⏹ Hentikan perjalanan",
+          simTitle: "Mode Simulasi GPS (Uji Coba Cepat)",
+          simDesc: "Uji pergerakan odometer & pengurangan sisa KM servis secara otomatis tanpa harus berkendara.",
+          btnStartSim: "Mulai Simulasi", btnStopSim: "Hentikan Simulasi",
+          srvTitle: "Pengingat Servis Mesin Otomatis",
+          srvOdoSubtitle: "Dihitung otomatis dari odometer saat ini",
+          btnAddComponent: "+ Tambah Komponen",
+          srvEvery: "Tiap", srvRemaining: "Sisa Jarak", srvDoneBtn: "Sudah Ganti", srvDeleteBtn: "Hapus",
+          srvSafe: "AMAN", srvSoon: "SEGERA GANTI", srvDue: "WAKTUNYA GANTI",
+          srvLogTitle: "Catatan Penggantian Servis", srvLogEmpty: "Belum ada catatan penggantian servis.",
+          alertServiceTitle: "Peringatan Servis:", btnCheckService: "Cek Servis",
+          fuelTitle: "Pelacak SPBU Terdekat & Searah",
+          fuelDesc: "Cari pom bensin di sekitar koordinat aktif atau arah perjalanan Anda.",
+          btnFindFuel: "Cari SPBU", fuelDirAll: "Semua Arah", fuelDirAhead: "Searah / Depan",
+          btnNav: "Navigasi", fuelEmpty: "Tidak ada SPBU ditemukan pada radius ini. Coba perbesar radius atau geser lokasi.",
+          roomTitle: "Room Touring (Gaya Discord)",
+          roomDesc: "Buat room konvoi, bagikan posisi GPS, dan ngobrol teks/suara bersama rombongan.",
+          btnCreateRoom: "+ Buat Room", btnJoinRoom: "Gabung",
+          roomEmptyTitle: "Belum Ada Room Aktif",
+          roomEmptyDesc: "Buat room baru untuk mendapatkan kode 6 karakter atau masukkan kode undangan teman touring Anda.",
+          lblRooms: "Daftar Room", lblChannels: "Channel", lblVoiceStatus: "Voice Channel",
+          btnConnect: "Masuk", btnDisconnect: "Keluar", btnMute: "Mute", btnUnmute: "Unmute",
+          btnDeafen: "Deafen", btnUndeafen: "Undeafen", btnPtt: "🎙 Tahan Bicara (PTT)",
+          btnShareGps: "Kirim GPS", btnSend: "Kirim", lblMembers: "Anggota Room",
+          histTitle: "Riwayat Perjalanan & Backup",
+          histDesc: "Pantau trip yang selesai, ekspor JSON, atau reset data seperti pengguna baru.",
+          btnExport: "Export JSON", btnResetNewUser: "Reset Data (Pengguna Baru)",
+          histEmpty: "Belum ada riwayat perjalanan tercatat.",
+          drawerTitle: "Menu, Tema & Pengaturan", drawerSubtitle: "Geser ke kiri atau tutup untuk kembali",
+          secTheme: "Tema", lblBgTheme: "Warna Latar", themeDark: "Gelap", themeLight: "Terang",
+          lblUiStyle: "Tampilan Interface (Menu & Servis)",
+          uiFollow: "1. Mengikuti Tema Latar", uiLiquid: "2. Liquid Glass", uiBlur: "3. Blur",
+          secSettings: "Pengaturan", lblUnit: "Satuan Kecepatan & Jarak", lblLang: "Bahasa / Language",
+          lblBtIntercom: "Pairing Headset Bluetooth & Intercom", btnPairBt: "Hubungkan / Pair Perangkat",
+          lblAutoDuck: "Auto-Ducking & Sidetone", lblVoiceIo: "Input & Output Suara (Room Voice)",
+          lblMicIn: "Input Mikrofon", lblSpeakerOut: "Output Speaker / Headset",
+          lblMicSens: "Sensitivitas Mic", lblOutVol: "Volume Output",
+          btnTestMic: "Tes Mic", btnTestAudio: "Tes Audio",
+          modalVehTitle: "Data Kendaraan", lblVehName: "Nama Kendaraan", lblVehBadge: "Badge (1-2 Huruf)",
+          lblVehType: "Moda Kendaraan", lblVehOdo: "Kilometer / Odometer Saat Ini",
+          btnCancel: "Batal", btnSave: "Simpan", modalSrvTitle: "Komponen Servis",
+          lblSrvName: "Nama Komponen", lblSrvInterval: "Interval Ganti (km)",
+          toastCalibrated: "GPS dikalibrasi.", toastResetDone: "Data direset seperti pengguna baru.",
+          toastRoomCreated: "Room dibuat dengan kode: ", toastRoomJoined: "Berhasil bergabung ke room.",
+          toastCodeInvalid: "Kode room harus 6 karakter.", toastGpsShared: "Koordinat GPS dikirim ke room.",
+          toastBtPaired: "Perangkat terhubung: ", toastMicOk: "Mikrofon siap digunakan.", toastAudioOk: "Tes audio berhasil."
+        },
+        en: {
+          subtitle: "GPS Tracker & Motorcycle Care",
+          tabGps: "GPS", tabService: "Service", tabFuel: "Fuel", tabRoom: "Room", tabHistory: "History",
+          gpsStandby: "GPS STANDBY", gpsActive: "TRACKING ACTIVE", gpsPaused: "TRACKING PAUSED",
+          coordPrefix: "Coordinates",
+          btnThemeMenu: "Swipe / Theme Menu", btnCenterMap: "Center Map", btnEdit: "EDIT",
+          addVehicle: "Add vehicle",
+          lblDuration: "Duration :", lblAvgSpeed: "Average speed :", lblDistance: ": Distance", lblMaxSpeed: ": Max speed",
+          btnCalibrate: "Calibrate GPS", btnStartTrip: "▶ Start trip", btnStopTrip: "⏹ Stop trip",
+          simTitle: "GPS Simulation Mode (Quick Test)",
+          simDesc: "Test odometer movement and remaining service distance automatically without riding.",
+          btnStartSim: "Start Simulation", btnStopSim: "Stop Simulation",
+          srvTitle: "Automatic Engine Service Reminder",
+          srvOdoSubtitle: "Calculated automatically from current odometer",
+          btnAddComponent: "+ Add Component",
+          srvEvery: "Every", srvRemaining: "Remaining", srvDoneBtn: "Replaced", srvDeleteBtn: "Delete",
+          srvSafe: "OK", srvSoon: "DUE SOON", srvDue: "DUE NOW",
+          srvLogTitle: "Service Replacement Log", srvLogEmpty: "No service replacement records yet.",
+          alertServiceTitle: "Service Alert:", btnCheckService: "Check Service",
+          fuelTitle: "Nearby & Route Fuel Finder",
+          fuelDesc: "Find fuel stations around active coordinates or your riding direction.",
+          btnFindFuel: "Find Fuel", fuelDirAll: "All Directions", fuelDirAhead: "Ahead / On Route",
+          btnNav: "Navigate", fuelEmpty: "No fuel stations found in this radius. Try increasing radius or moving location.",
+          roomTitle: "Touring Room (Discord Style)",
+          roomDesc: "Create convoy rooms, share live GPS, and chat via text or voice with riders.",
+          btnCreateRoom: "+ Create Room", btnJoinRoom: "Join",
+          roomEmptyTitle: "No Active Room",
+          roomEmptyDesc: "Create a room for a 6-character code or enter an invite code from your riding group.",
+          lblRooms: "Rooms", lblChannels: "Channels", lblVoiceStatus: "Voice Channel",
+          btnConnect: "Join", btnDisconnect: "Leave", btnMute: "Mute", btnUnmute: "Unmute",
+          btnDeafen: "Deafen", btnUndeafen: "Undeafen", btnPtt: "🎙 Push to Talk (PTT)",
+          btnShareGps: "Share GPS", btnSend: "Send", lblMembers: "Room Members",
+          histTitle: "Trip History & Backup",
+          histDesc: "Review completed trips, export JSON, or reset data like a new user.",
+          btnExport: "Export JSON", btnResetNewUser: "Reset Data (New User)",
+          histEmpty: "No trip history recorded yet.",
+          drawerTitle: "Menu, Theme & Settings", drawerSubtitle: "Swipe left or close to return",
+          secTheme: "Theme", lblBgTheme: "Background Color", themeDark: "Dark", themeLight: "Light",
+          lblUiStyle: "Interface Style (Menu & Service)",
+          uiFollow: "1. Follow Background Theme", uiLiquid: "2. Liquid Glass", uiBlur: "3. Blur",
+          secSettings: "Settings", lblUnit: "Speed & Distance Unit", lblLang: "Language / Bahasa",
+          lblBtIntercom: "Bluetooth Headset & Intercom Pairing", btnPairBt: "Pair / Connect Device",
+          lblAutoDuck: "Auto-Ducking & Sidetone", lblVoiceIo: "Voice Input & Output (Room Voice)",
+          lblMicIn: "Microphone Input", lblSpeakerOut: "Speaker / Headset Output",
+          lblMicSens: "Mic Sensitivity", lblOutVol: "Output Volume",
+          btnTestMic: "Test Mic", btnTestAudio: "Test Audio",
+          modalVehTitle: "Vehicle Details", lblVehName: "Vehicle Name", lblVehBadge: "Badge (1-2 Chars)",
+          lblVehType: "Vehicle Mode", lblVehOdo: "Current Odometer",
+          btnCancel: "Cancel", btnSave: "Save", modalSrvTitle: "Service Component",
+          lblSrvName: "Component Name", lblSrvInterval: "Service Interval (km)",
+          toastCalibrated: "GPS calibrated.", toastResetDone: "Reset to new user state.",
+          toastRoomCreated: "Room created with code: ", toastRoomJoined: "Joined room.",
+          toastCodeInvalid: "Room code must be 6 characters.", toastGpsShared: "GPS shared to room.",
+          toastBtPaired: "Connected device: ", toastMicOk: "Microphone ready.", toastAudioOk: "Audio test complete."
+        },
+        ja: {
+          subtitle: "GPSトラッカー＆バイク整備管理",
+          tabGps: "GPS", tabService: "整備", tabFuel: "給油", tabRoom: "ルーム", tabHistory: "履歴",
+          gpsStandby: "GPS待機中", gpsActive: "計測中", gpsPaused: "一時停止",
+          coordPrefix: "座標",
+          btnThemeMenu: "テーマ＆設定メニュー", btnCenterMap: "地図を中央へ", btnEdit: "編集",
+          addVehicle: "車両を追加",
+          lblDuration: "走行時間 :", lblAvgSpeed: "平均速度 :", lblDistance: ": 走行距離", lblMaxSpeed: ": 最高速度",
+          btnCalibrate: "GPS補正", btnStartTrip: "▶ 走行開始", btnStopTrip: "⏹ 走行終了",
+          simTitle: "GPSシミュレーション（クイックテスト）",
+          simDesc: "走行せずにオドメーターと整備残距離の減少を自動テストします。",
+          btnStartSim: "シミュ開始", btnStopSim: "シミュ停止",
+          srvTitle: "自動エンジン整備リマインダー",
+          srvOdoSubtitle: "現在のオドメーターから自動計算",
+          btnAddComponent: "+ 項目を追加",
+          srvEvery: "間隔", srvRemaining: "残り距離", srvDoneBtn: "交換済み", srvDeleteBtn: "削除",
+          srvSafe: "正常", srvSoon: "もうすぐ交換", srvDue: "交換時期",
+          srvLogTitle: "整備交換ログ", srvLogEmpty: "整備記録はまだありません。",
+          alertServiceTitle: "整備アラート:", btnCheckService: "整備を確認",
+          fuelTitle: "近くのガソリンスタンド検索",
+          fuelDesc: "現在地周辺または進行方向のガソリンスタンドを検索します。",
+          btnFindFuel: "スタンド検索", fuelDirAll: "全方向", fuelDirAhead: "進行方向",
+          btnNav: "案内", fuelEmpty: "この範囲にスタンドが見つかりませんでした。範囲を広げてください。",
+          roomTitle: "ツーリングルーム（Discord風）",
+          roomDesc: "グループルーム作成、GPS共有、テキスト・音声通話ができます。",
+          btnCreateRoom: "+ ルーム作成", btnJoinRoom: "参加",
+          roomEmptyTitle: "アクティブなルームはありません",
+          roomEmptyDesc: "ルームを作成して6桁コードを発行するか、招待コードを入力してください。",
+          lblRooms: "ルーム一覧", lblChannels: "チャンネル", lblVoiceStatus: "ボイスチャンネル",
+          btnConnect: "入室", btnDisconnect: "退室", btnMute: "ミュート", btnUnmute: "解除",
+          btnDeafen: "スピーカーOFF", btnUndeafen: "スピーカーON", btnPtt: "🎙 プッシュトゥトーク (PTT)",
+          btnShareGps: "GPS送信", btnSend: "送信", lblMembers: "メンバー",
+          histTitle: "走行履歴＆バックアップ",
+          histDesc: "完了した走行の確認、JSON出力、新規ユーザー状態へのリセット。",
+          btnExport: "JSON出力", btnResetNewUser: "データ初期化（新規）",
+          histEmpty: "走行履歴はまだありません。",
+          drawerTitle: "メニュー・テーマ・設定", drawerSubtitle: "左へスワイプまたは閉じる",
+          secTheme: "テーマ", lblBgTheme: "背景カラー", themeDark: "ダーク", themeLight: "ライト",
+          lblUiStyle: "UIスタイル（メニュー・整備）",
+          uiFollow: "1. 背景テーマに従う", uiLiquid: "2. リキッドグラス", uiBlur: "3. ブラー",
+          secSettings: "設定", lblUnit: "速度・距離の単位", lblLang: "言語 / Language",
+          lblBtIntercom: "Bluetoothヘッドセット＆インカム連携", btnPairBt: "ペアリング / 接続",
+          lblAutoDuck: "自動音量低減＆サイドトーン", lblVoiceIo: "音声入出力（ルームボイス）",
+          lblMicIn: "マイク入力", lblSpeakerOut: "スピーカー / ヘッドセット出力",
+          lblMicSens: "マイク感度", lblOutVol: "出力音量",
+          btnTestMic: "マイクテスト", btnTestAudio: "音声テスト",
+          modalVehTitle: "車両情報", lblVehName: "車両名", lblVehBadge: "バッジ（1〜2文字）",
+          lblVehType: "車両タイプ", lblVehOdo: "現在のオドメーター",
+          btnCancel: "キャンセル", btnSave: "保存", modalSrvTitle: "整備項目",
+          lblSrvName: "項目名", lblSrvInterval: "交換間隔 (km)",
+          toastCalibrated: "GPSを補正しました。", toastResetDone: "新規ユーザー状態にリセットしました。",
+          toastRoomCreated: "ルーム作成コード: ", toastRoomJoined: "ルームに参加しました。",
+          toastCodeInvalid: "ルームコードは6文字で入力してください。", toastGpsShared: "GPS座標を送信しました。",
+          toastBtPaired: "接続済み: ", toastMicOk: "マイクは正常です。", toastAudioOk: "音声テスト完了。"
+        },
+        ru: {
+          subtitle: "GPS-трекер и уход за мототехникой",
+          tabGps: "GPS", tabService: "Сервис", tabFuel: "АЗС", tabRoom: "Комната", tabHistory: "История",
+          gpsStandby: "GPS ОЖИДАНИЕ", gpsActive: "ТРЕКИНГ АКТИВЕН", gpsPaused: "ТРЕКИНГ НА ПАУЗЕ",
+          coordPrefix: "Координаты",
+          btnThemeMenu: "Меню темы", btnCenterMap: "Центр карты", btnEdit: "ИЗМ.",
+          addVehicle: "Добавить транспорт",
+          lblDuration: "Время :", lblAvgSpeed: "Средняя скорость :", lblDistance: ": Дистанция", lblMaxSpeed: ": Макс. скорость",
+          btnCalibrate: "Калибровка GPS", btnStartTrip: "▶ Начать поездку", btnStopTrip: "⏹ Завершить поездку",
+          simTitle: "Симуляция GPS (быстрый тест)",
+          simDesc: "Проверка пробега и остатка до ТО без реальной поездки.",
+          btnStartSim: "Запуск симуляции", btnStopSim: "Стоп симуляции",
+          srvTitle: "Напоминания о ТО по пробегу",
+          srvOdoSubtitle: "Рассчитывается по текущему одометру",
+          btnAddComponent: "+ Добавить узел",
+          srvEvery: "Каждые", srvRemaining: "Осталось", srvDoneBtn: "Заменено", srvDeleteBtn: "Удалить",
+          srvSafe: "НОРМА", srvSoon: "СКОРО ТО", srvDue: "ПОРА ЗАМЕНИТЬ",
+          srvLogTitle: "Журнал замен", srvLogEmpty: "Записей о замене пока нет.",
+          alertServiceTitle: "Напоминание ТО:", btnCheckService: "К сервису",
+          fuelTitle: "Ближайшие АЗС и по маршруту",
+          fuelDesc: "Поиск заправок рядом с координатами или по направлению движения.",
+          btnFindFuel: "Найти АЗС", fuelDirAll: "Все направления", fuelDirAhead: "По пути / Впереди",
+          btnNav: "Маршрут", fuelEmpty: "АЗС в этом радиусе не найдены. Увеличьте радиус.",
+          roomTitle: "Комната поездки (стиль Discord)",
+          roomDesc: "Создавайте комнаты группы, делитесь GPS и общайтесь голосом или текстом.",
+          btnCreateRoom: "+ Создать комнату", btnJoinRoom: "Войти",
+          roomEmptyTitle: "Нет активной комнаты",
+          roomEmptyDesc: "Создайте комнату для получения 6-значного кода или введите код приглашения.",
+          lblRooms: "Комнаты", lblChannels: "Каналы", lblVoiceStatus: "Голосовой канал",
+          btnConnect: "Войти", btnDisconnect: "Выйти", btnMute: "Микр. выкл", btnUnmute: "Микр. вкл",
+          btnDeafen: "Звук выкл", btnUndeafen: "Звук вкл", btnPtt: "🎙 Нажми и говори (PTT)",
+          btnShareGps: "Отправить GPS", btnSend: "Отправить", lblMembers: "Участники",
+          histTitle: "История поездок и экспорт",
+          histDesc: "Просмотр поездок, экспорт JSON или сброс до нового пользователя.",
+          btnExport: "Экспорт JSON", btnResetNewUser: "Сброс (новый пользователь)",
+          histEmpty: "История поездок пока пуста.",
+          drawerTitle: "Меню, тема и настройки", drawerSubtitle: "Свайп влево или закройте",
+          secTheme: "Тема", lblBgTheme: "Цвет фона", themeDark: "Тёмная", themeLight: "Светлая",
+          lblUiStyle: "Стиль интерфейса (меню и сервис)",
+          uiFollow: "1. По цвету фона", uiLiquid: "2. Liquid Glass", uiBlur: "3. Размытие (Blur)",
+          secSettings: "Настройки", lblUnit: "Единицы скорости и пути", lblLang: "Язык / Language",
+          lblBtIntercom: "Гарнитура Bluetooth и интерком", btnPairBt: "Подключить устройство",
+          lblAutoDuck: "Автоприглушение и сайдтон", lblVoiceIo: "Ввод и вывод звука (голос)",
+          lblMicIn: "Микрофон", lblSpeakerOut: "Динамик / гарнитура",
+          lblMicSens: "Чувствительность микр.", lblOutVol: "Громкость вывода",
+          btnTestMic: "Тест микр.", btnTestAudio: "Тест звука",
+          modalVehTitle: "Данные транспорта", lblVehName: "Название транспорта", lblVehBadge: "Значок (1-2 симв.)",
+          lblVehType: "Тип транспорта", lblVehOdo: "Текущий пробег",
+          btnCancel: "Отмена", btnSave: "Сохранить", modalSrvTitle: "Узел обслуживания",
+          lblSrvName: "Название узла", lblSrvInterval: "Интервал замены (км)",
+          toastCalibrated: "GPS откалиброван.", toastResetDone: "Сброшено до нового пользователя.",
+          toastRoomCreated: "Создана комната с кодом: ", toastRoomJoined: "Вы вошли в комнату.",
+          toastCodeInvalid: "Код комнаты должен быть из 6 символов.", toastGpsShared: "GPS отправлен в комнату.",
+          toastBtPaired: "Подключено: ", toastMicOk: "Микрофон готов.", toastAudioOk: "Тест звука завершён."
+        }
+      };
+
+      function defaultServices() {
+        return [
+          { id: "s1", name: "Oli Mesin", intervalKm: 2000, lastReplacedKm: 0 },
+          { id: "s2", name: "Oli Gardan", intervalKm: 4000, lastReplacedKm: 0 },
+          { id: "s3", name: "Servis CVT", intervalKm: 8000, lastReplacedKm: 0 },
+          { id: "s4", name: "Ban Depan / Belakang", intervalKm: 15000, lastReplacedKm: 0 },
+          { id: "s5", name: "Kampas Rem", intervalKm: 10000, lastReplacedKm: 0 },
+          { id: "s6", name: "Filter Udara & Busi", intervalKm: 8000, lastReplacedKm: 0 }
+        ];
+      }
+
+      function createNewUserState() {
+        return {
+          themeMode: "dark",
+          uiStyle: "follow",
+          unit: "kmh",
+          lang: "id",
+          activeTab: "gps",
+          lat: -6.8705,
+          lng: 109.0355,
+          heading: 90,
+          tripActive: false,
+          tripDistanceKm: 0,
+          tripDurationSec: 0,
+          tripMaxSpeedKmh: 0,
+          simActive: false,
+          simSpeedKmhPerSec: 2,
+          activeVehicleId: "v1",
+          vehicles: [
+            {
+              id: "v1",
+              name: "HONDA VARIO 160",
+              badge: "H",
+              type: "Motor",
+              odoKm: 0,
+              services: defaultServices(),
+              serviceLogs: [],
+              history: []
+            }
+          ],
+          btDevice: "",
+          btConnected: false,
+          intercomCh: "CH-1",
+          autoDuck: true,
+          micSource: "boom",
+          speakerOut: "headset",
+          micSens: 80,
+          outVol: 85,
+          rooms: [],
+          activeRoomId: null,
+          activeChannel: "general",
+          voiceConnected: false,
+          voiceMuted: false,
+          voiceDeafened: false
+        };
+      }
+
+      function loadState() {
+        const fresh = createNewUserState();
+        const raw = safeGet(STORAGE_KEY, null);
+        if (!raw) return fresh;
+        try {
+          const parsed = JSON.parse(raw);
+          if (!parsed || typeof parsed !== "object") return fresh;
+          const merged = Object.assign({}, fresh, parsed, { simActive: false });
+          if (!Array.isArray(merged.vehicles) || merged.vehicles.length === 0) {
+            merged.vehicles = fresh.vehicles;
+          }
+          if (!merged.vehicles.some(v => v.id === merged.activeVehicleId)) {
+            merged.activeVehicleId = merged.vehicles[0].id;
+          }
+          return merged;
+        } catch (_) {
+          return fresh;
+        }
+      }
+
+      let state = loadState();
+      function saveState() {
+        safeSet(STORAGE_KEY, JSON.stringify(state));
+      }
+
+      function t(key) {
+        const dict = I18N[state.lang] || I18N.id;
+        return dict[key] || I18N.id[key] || key;
+      }
+
+      function getActiveVehicle() {
+        return state.vehicles.find(v => v.id === state.activeVehicleId) || state.vehicles[0];
+      }
+
+      function formatDist(kmVal) {
+        const num = Number(kmVal) || 0;
+        if (state.unit === "mph") {
+          const mi = num * 0.621371;
+          return `${mi < 10 ? mi.toFixed(2) : mi.toFixed(1)} mi`;
+        }
+        return `${num < 10 ? num.toFixed(2) : num.toFixed(1)} km`;
+      }
+
+      function formatOdoUpper(kmVal) {
+        const num = Number(kmVal) || 0;
+        if (state.unit === "mph") {
+          return `${Math.round(num * 0.621371).toLocaleString()} MI`;
+        }
+        return `${Math.round(num).toLocaleString()} KM`;
+      }
+
+      function formatSpeedVal(kmhVal) {
+        const num = Math.max(0, Number(kmhVal) || 0);
+        return state.unit === "mph" ? Math.round(num * 0.621371) : Math.round(num);
+      }
+
+      function speedUnitShort() {
+        return state.unit === "mph" ? "Mph" : "Km/h";
+      }
+
+      function speedRateShort() {
+        return state.unit === "mph" ? "mph" : "kmph";
+      }
+
+      function formatDuration(sec) {
+        const s = Math.max(0, Math.floor(Number(sec) || 0));
+        const mm = Math.floor(s / 60);
+        const ss = s % 60;
+        return `${String(mm).padStart(2, "0")}:${String(ss).padStart(2, "0")}`;
+      }
+
+      function applyThemeAndStyle() {
+        document.documentElement.classList.toggle("light-theme", state.themeMode === "light");
+        document.documentElement.classList.remove("style-follow", "style-liquid", "style-blur");
+        document.documentElement.classList.add(`style-${state.uiStyle || "follow"}`);
+
+        document.querySelectorAll(".uistyle-btn").forEach(btn => {
+          const active = btn.getAttribute("data-uistyle") === (state.uiStyle || "follow");
+          btn.style.outline = active ? "2px solid var(--accent)" : "none";
+        });
+
+        document.querySelectorAll(".unit-btn").forEach(btn => {
+          const active = btn.getAttribute("data-unit") === state.unit;
+          btn.style.outline = active ? "2px solid var(--accent)" : "none";
+        });
+      }
+
+      function applyTranslations() {
+        document.querySelectorAll("[data-i18n]").forEach(el => {
+          const k = el.getAttribute("data-i18n");
+          if (k) el.textContent = t(k);
+        });
+        document.getElementById("lblSubtitle").textContent = t("subtitle");
+        document.getElementById("langSelect").value = state.lang;
+        document.getElementById("btnToggleTrip").textContent = state.tripActive ? t("btnStopTrip") : t("btnStartTrip");
+        const btnSimEl = document.getElementById("btnToggleSim");
+        if (btnSimEl) btnSimEl.textContent = state.simActive ? t("btnStopSim") : t("btnStartSim");
+        document.getElementById("btStatusBadge").textContent = state.btConnected ? (state.btDevice || "BT OK") : (state.lang === "id" ? "Siaga" : "Standby");
+        document.getElementById("btDeviceInput").value = state.btDevice || "";
+        document.getElementById("intercomChannelSelect").value = state.intercomCh || "CH-1";
+        document.getElementById("chkAutoDuck").checked = !!state.autoDuck;
+        document.getElementById("micSourceSelect").value = state.micSource || "boom";
+        document.getElementById("speakerOutSelect").value = state.speakerOut || "headset";
+        document.getElementById("micSensRange").value = state.micSens ?? 80;
+        document.getElementById("outVolRange").value = state.outVol ?? 85;
+        document.getElementById("micSensVal").textContent = `${state.micSens ?? 80}%`;
+        document.getElementById("outVolVal").textContent = `${state.outVol ?? 85}%`;
+      }
+
+      // Leaflet Map (safe init)
+      let map = null;
+      let marker = null;
+      function initMap() {
+        const container = document.getElementById("mapContainer");
+        if (!container) return;
+        if (typeof window.L === "undefined") {
+          container.innerHTML = `<div class="h-full flex items-center justify-center text-xs tm-muted p-4">${t("coordPrefix")}: ${state.lat.toFixed(5)}, ${state.lng.toFixed(5)}</div>`;
+          return;
+        }
+        try {
+          if (!map) {
+            map = window.L.map(container, { zoomControl: true }).setView([state.lat, state.lng], 14);
+            window.L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+              maxZoom: 19,
+              attribution: "&copy; OpenStreetMap"
+            }).addTo(map);
+            marker = window.L.circleMarker([state.lat, state.lng], {
+              radius: 8,
+              color: "#eab308",
+              fillColor: "#f59e0b",
+              fillOpacity: 0.9
+            }).addTo(map);
+          } else {
+            marker.setLatLng([state.lat, state.lng]);
+            map.invalidateSize();
+          }
+        } catch (_) {
+          container.innerHTML = `<div class="h-full flex items-center justify-center text-xs tm-muted p-4">${t("coordPrefix")}: ${state.lat.toFixed(5)}, ${state.lng.toFixed(5)}</div>`;
+        }
+      }
+
+      function renderGps() {
+        const veh = getActiveVehicle();
+        document.getElementById("activeVehicleBadge").textContent = (veh.badge || "V").toUpperCase();
+        document.getElementById("activeVehicleName").textContent = veh.name || "KENDARAAN";
+        document.getElementById("activeVehicleType").textContent = veh.type || "Motor";
+        document.getElementById("activeVehicleOdo").textContent = formatOdoUpper(veh.odoKm);
+        document.getElementById("odoSubDisplay").textContent = formatOdoUpper(veh.odoKm);
+
+        const currentKmh = state.simActive ? Number(state.simSpeedKmhPerSec || 2) * 60 : (state.tripActive ? liveSpeedKmh : 0);
+        const dispSpeed = formatSpeedVal(currentKmh);
+        const speedEl = document.getElementById("speedDisplay");
+        if (dispSpeed === 0) {
+          speedEl.innerHTML = `<span class="slash-zero">0</span>`;
+        } else {
+          speedEl.textContent = String(dispSpeed);
+        }
+
+        document.getElementById("speedUnitDisplay").textContent = speedUnitShort();
+        document.getElementById("tripDuration").textContent = formatDuration(state.tripDurationSec);
+        document.getElementById("tripDistance").textContent = formatDist(state.tripDistanceKm);
+
+        const avgKmh = state.tripDurationSec > 0 ? (state.tripDistanceKm / (state.tripDurationSec / 3600)) : 0;
+        document.getElementById("tripAvgSpeed").textContent = `${formatSpeedVal(avgKmh)} ${speedRateShort()}`;
+        document.getElementById("tripMaxSpeed").textContent = `${formatSpeedVal(state.tripMaxSpeedKmh)} ${speedRateShort()}`;
+
+        const dot = document.getElementById("gpsDot");
+        const statusLabel = document.getElementById("gpsStatusLabel");
+        if (state.tripActive || state.simActive) {
+          dot.className = "w-3 h-3 rounded-full bg-emerald-400 animate-pulse shrink-0";
+          statusLabel.textContent = t("gpsActive");
+        } else {
+          dot.className = "w-3 h-3 rounded-full bg-zinc-500 shrink-0";
+          statusLabel.textContent = state.tripDistanceKm > 0 ? t("gpsPaused") : t("gpsStandby");
+        }
+
+        document.getElementById("gpsCoordLabel").textContent = `${t("coordPrefix")}: ${state.lat.toFixed(5)}, ${state.lng.toFixed(5)}`;
+        if (map && marker) {
+          try {
+            marker.setLatLng([state.lat, state.lng]);
+            if (state.tripActive || state.simActive) map.panTo([state.lat, state.lng], { animate: false });
+          } catch (_) {}
+        }
+      }
+
+      function renderVehicleDropdown() {
+        const listEl = document.getElementById("vehicleListItems");
+        listEl.innerHTML = "";
+        state.vehicles.forEach(v => {
+          const isActive = v.id === state.activeVehicleId;
+          const row = document.createElement("button");
+          row.type = "button";
+          row.className = `w-full flex items-center justify-between gap-2 p-2.5 rounded-xl text-left ${isActive ? "bg-amber-500/20 border border-amber-400/50" : "hover:bg-white/5"}`;
+          row.innerHTML = `
+            <div class="flex items-center gap-2.5 min-w-0">
+              <span class="w-8 h-8 rounded-full tm-subcard flex items-center justify-center font-extrabold text-xs shrink-0">${(v.badge || "V").toUpperCase()}</span>
+              <div class="min-w-0">
+                <div class="font-bold text-sm truncate">${escapeHtml(v.name)}</div>
+                <div class="text-[11px] tm-muted">${escapeHtml(v.type || "Motor")}</div>
+              </div>
+            </div>
+            <span class="font-extrabold text-xs text-amber-400 shrink-0">${formatOdoUpper(v.odoKm)}</span>
+          `;
+          row.onclick = () => {
+            state.activeVehicleId = v.id;
+            saveState();
+            document.getElementById("vehicleDropdownMenu").classList.add("hidden");
+            renderAll();
+          };
+          listEl.appendChild(row);
+        });
+      }
+
+      function renderService() {
+        const veh = getActiveVehicle();
+        const odo = Number(veh.odoKm) || 0;
+        document.getElementById("srvOdoSubtitle").textContent = `${t("srvOdoSubtitle")}: ${formatDist(odo)}`;
+
+        const container = document.getElementById("serviceCardsList");
+        container.innerHTML = "";
+        let dueItems = [];
+
+        (veh.services || []).forEach(srv => {
+          const interval = Math.max(100, Number(srv.intervalKm) || 2000);
+          const lastKm = Number(srv.lastReplacedKm) || 0;
+          const used = Math.max(0, odo - lastKm);
+          const rem = Math.max(0, interval - used);
+          const pct = Math.max(0, Math.min(100, (rem / interval) * 100));
+
+          let badgeText = t("srvSafe");
+          let badgeClass = "bg-emerald-600/25 text-emerald-300";
+          let barClass = "bg-emerald-500";
+          if (rem <= 0) {
+            badgeText = t("srvDue");
+            badgeClass = "bg-rose-600 text-white";
+            barClass = "bg-rose-500";
+            dueItems.push(srv.name);
+          } else if (rem <= interval * 0.15) {
+            badgeText = t("srvSoon");
+            badgeClass = "bg-amber-500 text-black";
+            barClass = "bg-amber-400";
+            dueItems.push(srv.name);
+          }
+
+          const card = document.createElement("div");
+          card.className = "tm-card p-4 space-y-3";
+          card.innerHTML = `
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <div class="font-extrabold text-sm">${escapeHtml(srv.name)}</div>
+                <div class="text-xs tm-muted">${t("srvEvery")} ${formatDist(interval)}</div>
+              </div>
+              <span class="text-[10px] font-extrabold px-2 py-1 rounded-md ${badgeClass}">${badgeText}</span>
+            </div>
+            <div>
+              <div class="flex justify-between text-xs font-bold mb-1">
+                <span class="tm-muted">${t("srvRemaining")}</span>
+                <span>${formatDist(rem)}</span>
+              </div>
+              <div class="w-full h-2 rounded-full bg-black/30 overflow-hidden">
+                <div class="h-full ${barClass}" style="width:${pct}%"></div>
+              </div>
+            </div>
+            <div class="flex items-center gap-2 pt-1">
+              <button type="button" onclick="markServiceDone('${srv.id}')" class="flex-1 py-2 rounded-xl text-xs font-extrabold bg-emerald-600 text-white">${t("srvDoneBtn")}</button>
+              <button type="button" onclick="openServiceModal('${srv.id}')" class="px-3 py-2 rounded-xl text-xs font-bold tm-subcard">${t("btnEdit")}</button>
+              <button type="button" onclick="deleteServiceItem('${srv.id}')" class="px-3 py-2 rounded-xl text-xs font-bold bg-rose-600/20 text-rose-300">${t("srvDeleteBtn")}</button>
+            </div>
+          `;
+          container.appendChild(card);
+        });
+
+        const alertBox = document.getElementById("serviceAlertBox");
+        if (dueItems.length > 0) {
+          alertBox.classList.remove("hidden");
+          document.getElementById("serviceAlertText").textContent = dueItems.join(", ");
+        } else {
+          alertBox.classList.add("hidden");
+        }
+
+        const logEl = document.getElementById("serviceLogList");
+        if (!veh.serviceLogs || veh.serviceLogs.length === 0) {
+          logEl.innerHTML = `<div class="tm-muted">${t("srvLogEmpty")}</div>`;
+        } else {
+          logEl.innerHTML = veh.serviceLogs.slice(0, 12).map(l => `
+            <div class="tm-subcard p-2.5 flex items-center justify-between gap-2">
+              <span class="font-bold">${escapeHtml(l.name)}</span>
+              <span class="tm-muted">${formatOdoUpper(l.odoKm)} • ${escapeHtml(l.date)}</span>
+            </div>
+          `).join("");
+        }
+      }
+
+      window.markServiceDone = function (id) {
+        const veh = getActiveVehicle();
+        const srv = (veh.services || []).find(s => s.id === id);
+        if (!srv) return;
+        srv.lastReplacedKm = Number(veh.odoKm) || 0;
+        veh.serviceLogs = veh.serviceLogs || [];
+        veh.serviceLogs.unshift({
+          name: srv.name,
+          odoKm: srv.lastReplacedKm,
+          date: new Date().toLocaleDateString()
+        });
+        saveState();
+        renderService();
+        showToast(`${srv.name} — ${t("srvDoneBtn")}`);
+      };
+
+      window.deleteServiceItem = function (id) {
+        const veh = getActiveVehicle();
+        veh.services = (veh.services || []).filter(s => s.id !== id);
+        saveState();
+        renderService();
+      };
+
+      let editingServiceId = null;
+      window.openServiceModal = function (id) {
+        editingServiceId = id || null;
+        const veh = getActiveVehicle();
+        const modal = document.getElementById("serviceModal");
+        if (editingServiceId) {
+          const found = (veh.services || []).find(s => s.id === editingServiceId);
+          document.getElementById("srvNameInput").value = found ? found.name : "";
+          document.getElementById("srvIntervalInput").value = found ? found.intervalKm : 2000;
+        } else {
+          document.getElementById("srvNameInput").value = "";
+          document.getElementById("srvIntervalInput").value = 3000;
+        }
+        modal.classList.remove("hidden");
+        modal.classList.add("flex");
+      };
+
+      function closeServiceModal() {
+        const modal = document.getElementById("serviceModal");
+        modal.classList.add("hidden");
+        modal.classList.remove("flex");
+      }
+
+      document.getElementById("btnAddService").onclick = () => openServiceModal(null);
+      document.getElementById("btnCancelSrvModal").onclick = closeServiceModal;
+      document.getElementById("btnSaveSrvModal").onclick = () => {
+        const name = document.getElementById("srvNameInput").value.trim();
+        const intervalKm = Math.max(100, Number(document.getElementById("srvIntervalInput").value) || 2000);
+        if (!name) return;
+        const veh = getActiveVehicle();
+        veh.services = veh.services || [];
+        if (editingServiceId) {
+          const target = veh.services.find(s => s.id === editingServiceId);
+          if (target) {
+            target.name = name;
+            target.intervalKm = intervalKm;
+          }
+        } else {
+          veh.services.push({
+            id: "s_" + Date.now(),
+            name,
+            intervalKm,
+            lastReplacedKm: Number(veh.odoKm) || 0
+          });
+        }
+        saveState();
+        closeServiceModal();
+        renderService();
+      };
+
+      // Vehicle Modal (Add or Edit)
+      let editingVehicleId = null;
+      function openVehicleModal(editId) {
+        editingVehicleId = editId || null;
+        const modal = document.getElementById("vehicleModal");
+        if (editingVehicleId) {
+          const v = state.vehicles.find(item => item.id === editingVehicleId) || getActiveVehicle();
+          document.getElementById("vehNameInput").value = v.name || "";
+          document.getElementById("vehBadgeInput").value = v.badge || "V";
+          document.getElementById("vehTypeInput").value = v.type || "Motor";
+          document.getElementById("vehOdoInput").value = v.odoKm || 0;
+        } else {
+          document.getElementById("vehNameInput").value = "";
+          document.getElementById("vehBadgeInput").value = "A";
+          document.getElementById("vehTypeInput").value = "Motor";
+          document.getElementById("vehOdoInput").value = 0;
+        }
+        modal.classList.remove("hidden");
+        modal.classList.add("flex");
+      }
+
+      function closeVehicleModal() {
+        const modal = document.getElementById("vehicleModal");
+        modal.classList.add("hidden");
+        modal.classList.remove("flex");
+      }
+
+      document.getElementById("btnVehicleDropdown").onclick = (e) => {
+        e.stopPropagation();
+        renderVehicleDropdown();
+        document.getElementById("vehicleDropdownMenu").classList.toggle("hidden");
+      };
+      document.addEventListener("click", () => {
+        const menu = document.getElementById("vehicleDropdownMenu");
+        if (menu) menu.classList.add("hidden");
+      });
+      document.getElementById("btnOpenAddVehicle").onclick = (e) => {
+        e.stopPropagation();
+        document.getElementById("vehicleDropdownMenu").classList.add("hidden");
+        openVehicleModal(null);
+      };
+      document.getElementById("btnEditVehicle").onclick = (e) => {
+        e.stopPropagation();
+        openVehicleModal(state.activeVehicleId);
+      };
+      document.getElementById("btnCancelVehModal").onclick = closeVehicleModal;
+      document.getElementById("btnSaveVehModal").onclick = () => {
+        const name = document.getElementById("vehNameInput").value.trim() || "KENDARAAN";
+        const badge = (document.getElementById("vehBadgeInput").value.trim() || name.charAt(0) || "V").toUpperCase().slice(0, 2);
+        const type = document.getElementById("vehTypeInput").value || "Motor";
+        const odoKm = Math.max(0, Number(document.getElementById("vehOdoInput").value) || 0);
+
+        if (editingVehicleId) {
+          const v = state.vehicles.find(item => item.id === editingVehicleId);
+          if (v) {
+            v.name = name;
+            v.badge = badge;
+            v.type = type;
+            v.odoKm = odoKm;
+          }
+        } else {
+          const newId = "v_" + Date.now();
+          state.vehicles.push({
+            id: newId,
+            name,
+            badge,
+            type,
+            odoKm,
+            services: defaultServices(),
+            serviceLogs: [],
+            history: []
+          });
+          state.activeVehicleId = newId;
+        }
+        saveState();
+        closeVehicleModal();
+        renderAll();
+      };
+
+      // Fuel Stations Search (Overpass + Fallback)
+      function haversineKm(lat1, lon1, lat2, lon2) {
+        const R = 6371;
+        const dLat = (lat2 - lat1) * Math.PI / 180;
+        const dLon = (lon2 - lon1) * Math.PI / 180;
+        const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLon / 2) ** 2;
+        return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+      }
+
+      async function searchFuelStations() {
+        const radius = Number(document.getElementById("fuelRadiusSelect").value) || 5000;
+        const dirFilter = document.getElementById("fuelDirectionFilter").value;
+        const listEl = document.getElementById("fuelList");
+        listEl.innerHTML = `<div class="tm-card p-4 text-xs tm-muted">...</div>`;
+
+        let stations = [];
+        try {
+          const q = `[out:json][timeout:8];node["amenity"="fuel"](around:${radius},${state.lat},${state.lng});out 12;`;
+          const res = await fetch("https://overpass-api.de/api/interpreter?data=" + encodeURIComponent(q));
+          if (res.ok) {
+            const data = await res.json();
+            stations = (data.elements || []).map((el, idx) => {
+              const distKm = haversineKm(state.lat, state.lng, el.lat, el.lon);
+              return {
+                id: el.id || idx,
+                name: (el.tags && (el.tags.name || el.tags.brand)) || "SPBU / Fuel Station",
+                lat: el.lat,
+                lon: el.lon,
+                distKm
+              };
+            });
+          }
+        } catch (_) {}
+
+        if (stations.length === 0) {
+          const offsets = [
+            { name: "SPBU Jalur Utama", dLat: 0.012, dLng: 0.014 },
+            { name: "SPBU Arah Touring", dLat: 0.022, dLng: 0.008 },
+            { name: "SPBU Kota", dLat: -0.011, dLng: 0.016 }
+          ];
+          stations = offsets.map((o, i) => ({
+            id: "fb_" + i,
+            name: o.name,
+            lat: state.lat + o.dLat,
+            lon: state.lng + o.dLng,
+            distKm: haversineKm(state.lat, state.lng, state.lat + o.dLat, state.lng + o.dLng)
+          }));
+        }
+
+        if (dirFilter === "ahead") {
+          stations = stations.filter(s => (s.lat - state.lat) >= -0.015 || (s.lon - state.lng) >= -0.015);
+        }
+
+        stations.sort((a, b) => a.distKm - b.distKm);
+        if (stations.length === 0) {
+          listEl.innerHTML = `<div class="tm-card p-4 text-xs tm-muted">${t("fuelEmpty")}</div>`;
+          return;
+        }
+
+        listEl.innerHTML = stations.map(s => `
+          <div class="tm-card p-4 flex items-center justify-between gap-3">
+            <div>
+              <div class="font-extrabold text-sm">${escapeHtml(s.name)}</div>
+              <div class="text-xs tm-muted">${formatDist(s.distKm)}</div>
+            </div>
+            <a href="https://www.google.com/maps/dir/?api=1&destination=${s.lat},${s.lon}" target="_blank" rel="noopener" class="px-3 py-2 rounded-xl text-xs font-extrabold tm-btn-accent">${t("btnNav")}</a>
+          </div>
+        `).join("");
+      }
+
+      document.getElementById("btnSearchFuel").onclick = searchFuelStations;
+
+      // Room (Discord-style)
+      function genCode() {
+        const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+        let out = "";
+        for (let i = 0; i < 6; i++) out += chars[Math.floor(Math.random() * chars.length)];
+        return out;
+      }
+
+      function getActiveRoom() {
+        return (state.rooms || []).find(r => r.id === state.activeRoomId) || null;
+      }
+
+      window.selectChannel = function (ch) {
+        state.activeChannel = ch;
+        saveState();
+        renderRoom();
+      };
+
+      function renderRoom() {
+        const hasRooms = Array.isArray(state.rooms) && state.rooms.length > 0;
+        document.getElementById("roomEmptyState").classList.toggle("hidden", hasRooms);
+        document.getElementById("roomWorkspace").classList.toggle("hidden", !hasRooms);
+        if (!hasRooms) return;
+
+        const room = getActiveRoom() || state.rooms[0];
+        state.activeRoomId = room.id;
+
+        const listEl = document.getElementById("roomList");
+        listEl.innerHTML = state.rooms.map(r => `
+          <button type="button" onclick="selectRoom('${r.id}')" class="w-full text-left px-2.5 py-2 rounded-lg text-xs font-bold flex items-center justify-between ${r.id === room.id ? "bg-amber-500/20 text-amber-300" : "hover:bg-white/5"}">
+            <span class="truncate">${escapeHtml(r.name)}</span>
+            <span class="text-[10px] tm-muted">${escapeHtml(r.code)}</span>
+          </button>
+        `).join("");
+
+        document.getElementById("activeRoomTitle").textContent = room.name;
+        document.getElementById("activeRoomCode").textContent = `Kode: ${room.code}`;
+
+        const msgs = (room.messages || []).filter(m => m.channel === state.activeChannel);
+        const msgBox = document.getElementById("roomMessages");
+        msgBox.innerHTML = msgs.map(m => `
+          <div class="tm-subcard p-2.5">
+            <div class="flex justify-between text-[10px] tm-muted mb-0.5">
+              <span class="font-bold text-amber-400">${escapeHtml(m.sender)}</span>
+              <span>${escapeHtml(m.time)}</span>
+            </div>
+            <div>${escapeHtml(m.text)}</div>
+          </div>
+        `).join("");
+        msgBox.scrollTop = msgBox.scrollHeight;
+
+        const members = room.members || ["Rider (Anda)"];
+        document.getElementById("roomMembersList").innerHTML = members.map(mb => `
+          <div class="tm-subcard px-3 py-2 flex items-center justify-between">
+            <span class="font-bold">${escapeHtml(mb)}</span>
+            <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+          </div>
+        `).join("");
+
+        const vBadge = document.getElementById("voiceConnBadge");
+        vBadge.textContent = state.voiceConnected ? "Live" : "Off";
+        vBadge.className = state.voiceConnected ? "text-[10px] px-2 py-0.5 rounded bg-emerald-600 text-white font-bold" : "text-[10px] px-2 py-0.5 rounded bg-zinc-700 text-zinc-200";
+        document.getElementById("btnToggleVoice").textContent = state.voiceConnected ? t("btnDisconnect") : t("btnConnect");
+        document.getElementById("btnToggleMute").textContent = state.voiceMuted ? t("btnUnmute") : t("btnMute");
+        document.getElementById("btnToggleDeafen").textContent = state.voiceDeafened ? t("btnUndeafen") : t("btnDeafen");
+      }
+
+      window.selectRoom = function (id) {
+        state.activeRoomId = id;
+        saveState();
+        renderRoom();
+      };
+
+      document.getElementById("btnCreateRoom").onclick = () => {
+        const code = genCode();
+        const id = "r_" + Date.now();
+        const room = {
+          id,
+          code,
+          name: `Konvoi ${code}`,
+          members: ["Rider (Anda)", "Lead Rider"],
+          messages: [
+            { channel: "general", sender: "System", text: `Room ${code} siap digunakan.`, time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) }
+          ]
+        };
+        state.rooms.push(room);
+        state.activeRoomId = id;
+        saveState();
+        renderRoom();
+        showToast(t("toastRoomCreated") + code);
+      };
+
+      document.getElementById("btnJoinRoom").onclick = () => {
+        const code = document.getElementById("joinRoomCodeInput").value.trim().toUpperCase();
+        if (code.length < 4) {
+          showToast(t("toastCodeInvalid"));
+          return;
+        }
+        let existing = state.rooms.find(r => r.code === code);
+        if (!existing) {
+          existing = {
+            id: "r_" + Date.now(),
+            code,
+            name: `Room ${code}`,
+            members: ["Rider (Anda)", "Anggota Konvoi"],
+            messages: [
+              { channel: "general", sender: "System", text: `Bergabung ke room ${code}.`, time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) }
+            ]
+          };
+          state.rooms.push(existing);
+        }
+        state.activeRoomId = existing.id;
+        document.getElementById("joinRoomCodeInput").value = "";
+        saveState();
+        renderRoom();
+        showToast(t("toastRoomJoined"));
+      };
+
+      document.getElementById("roomChatForm").onsubmit = (e) => {
+        e.preventDefault();
+        const inp = document.getElementById("roomChatInput");
+        const text = inp.value.trim();
+        const room = getActiveRoom();
+        if (!text || !room) return;
+        room.messages.push({
+          channel: state.activeChannel,
+          sender: "Rider (Anda)",
+          text,
+          time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+        });
+        inp.value = "";
+        saveState();
+        renderRoom();
+      };
+
+      document.getElementById("btnShareGpsRoom").onclick = () => {
+        const room = getActiveRoom();
+        if (!room) return;
+        room.messages.push({
+          channel: "gps",
+          sender: "Rider (Anda)",
+          text: `GPS: ${state.lat.toFixed(5)}, ${state.lng.toFixed(5)}`,
+          time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+        });
+        saveState();
+        renderRoom();
+        showToast(t("toastGpsShared"));
+      };
+
+      document.getElementById("btnToggleVoice").onclick = () => {
+        state.voiceConnected = !state.voiceConnected;
+        saveState();
+        renderRoom();
+      };
+      document.getElementById("btnToggleMute").onclick = () => {
+        state.voiceMuted = !state.voiceMuted;
+        saveState();
+        renderRoom();
+      };
+      document.getElementById("btnToggleDeafen").onclick = () => {
+        state.voiceDeafened = !state.voiceDeafened;
+        saveState();
+        renderRoom();
+      };
+      document.getElementById("btnPtt").onclick = () => {
+        const room = getActiveRoom();
+        if (!room) return;
+        state.voiceConnected = true;
+        room.messages.push({
+          channel: "voice",
+          sender: "Rider (Anda)",
+          text: "🎙 PTT aktif di channel suara.",
+          time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+        });
+        saveState();
+        renderRoom();
+      };
+
+      // History & Reset
+      function renderHistory() {
+        const veh = getActiveVehicle();
+        const listEl = document.getElementById("historyList");
+        const items = veh.history || [];
+        if (items.length === 0) {
+          listEl.innerHTML = `<div class="tm-card p-6 text-center text-xs tm-muted">${t("histEmpty")}</div>`;
+          return;
+        }
+        listEl.innerHTML = items.map(h => `
+          <div class="tm-card p-3.5 flex items-center justify-between gap-2 text-xs">
+            <div>
+              <div class="font-extrabold">${escapeHtml(h.vehicleName || veh.name)}</div>
+              <div class="tm-muted">${escapeHtml(h.date)} • ${formatDuration(h.durationSec)}</div>
+            </div>
+            <div class="font-extrabold text-amber-400">${formatDist(h.distanceKm)}</div>
+          </div>
+        `).join("");
+      }
+
+      function resetToNewUser() {
+        state.tripActive = false;
+        state.simActive = false;
+        stopGeoWatch();
+        safeRemove(STORAGE_KEY);
+        state = createNewUserState();
+        saveState();
+        applyThemeAndStyle();
+        applyTranslations();
+        renderAll();
+        showToast(t("toastResetDone"));
+      }
+
+      document.getElementById("btnResetHistoryTab").onclick = resetToNewUser;
+
+      document.getElementById("btnExportJson").onclick = () => {
+        try {
+          const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = "tourmate-backup.json";
+          a.click();
+          URL.revokeObjectURL(url);
+        } catch (_) {}
+      };
+
+      // Real GPS Watch Loop
+      let geoWatchId = null;
+      let liveSpeedKmh = 0;
+      let lastFixLat = null;
+      let lastFixLng = null;
+      let lastFixTime = null;
+
+      function stopGeoWatch() {
+        if (geoWatchId !== null && navigator.geolocation && typeof navigator.geolocation.clearWatch === "function") {
+          try { navigator.geolocation.clearWatch(geoWatchId); } catch (_) {}
+        }
+        geoWatchId = null;
+        liveSpeedKmh = 0;
+        lastFixLat = null;
+        lastFixLng = null;
+        lastFixTime = null;
+      }
+
+      function applyGeoFix(pos) {
+        if (!pos || !pos.coords || !state.tripActive) return;
+        const lat = Number(pos.coords.latitude);
+        const lng = Number(pos.coords.longitude);
+        const acc = Number(pos.coords.accuracy) || 999;
+        if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+
+        // Abaikan titik dengan akurasi sangat buruk (> 150m) agar tidak loncat acak
+        if (acc > 150 && lastFixLat !== null) return;
+
+        const now = Date.now();
+        let stepKm = 0;
+        let distSpeedKmh = 0;
+
+        if (lastFixLat !== null && lastFixLng !== null && lastFixTime !== null) {
+          const rawDistKm = haversineKm(lastFixLat, lastFixLng, lat, lng);
+          const dtSec = Math.max(0.25, (now - lastFixTime) / 1000);
+          const dtHr = dtSec / 3600;
+          const minMoveKm = acc > 25 ? 0.005 : 0.002;
+          if (rawDistKm >= minMoveKm) {
+            stepKm = rawDistKm;
+            distSpeedKmh = rawDistKm / dtHr;
+          }
+        }
+
+        let sensorKmh = null;
+        if (typeof pos.coords.speed === "number" && Number.isFinite(pos.coords.speed) && pos.coords.speed > 0.4) {
+          sensorKmh = pos.coords.speed * 3.6;
+        }
+
+        let computedKmh = sensorKmh !== null ? sensorKmh : distSpeedKmh;
+        if (computedKmh < 1.5) computedKmh = 0;
+
+        // Batasi lonjakan tidak wajar (> 220 km/h)
+        if (computedKmh > 220) {
+          computedKmh = distSpeedKmh > 0 && distSpeedKmh <= 220 ? distSpeedKmh : 0;
+          if (computedKmh === 0) stepKm = 0;
+        }
+
+        state.lat = lat;
+        state.lng = lng;
+        liveSpeedKmh = computedKmh;
+
+        if (stepKm > 0) {
+          const veh = getActiveVehicle();
+          veh.odoKm = (Number(veh.odoKm) || 0) + stepKm;
+          state.tripDistanceKm = (Number(state.tripDistanceKm) || 0) + stepKm;
+          if (computedKmh > (Number(state.tripMaxSpeedKmh) || 0)) {
+            state.tripMaxSpeedKmh = computedKmh;
+          }
+        }
+
+        lastFixLat = lat;
+        lastFixLng = lng;
+        lastFixTime = now;
+        saveState();
+        renderGps();
+        renderService();
+      }
+
+      function startGeoWatch() {
+        stopGeoWatch();
+        if (!navigator.geolocation) return;
+
+        try {
+          if (typeof navigator.geolocation.getCurrentPosition === "function") {
+            navigator.geolocation.getCurrentPosition((pos) => {
+              if (!state.tripActive || !pos || !pos.coords) return;
+              state.lat = Number(pos.coords.latitude) || state.lat;
+              state.lng = Number(pos.coords.longitude) || state.lng;
+              if (lastFixLat === null || lastFixLng === null) {
+                lastFixLat = state.lat;
+                lastFixLng = state.lng;
+                lastFixTime = Date.now();
+              }
+              saveState();
+              renderGps();
+            }, () => {}, {
+              enableHighAccuracy: true,
+              maximumAge: 0,
+              timeout: 10000
+            });
+          }
+        } catch (_) {}
+
+        try {
+          if (typeof navigator.geolocation.watchPosition === "function") {
+            geoWatchId = navigator.geolocation.watchPosition(applyGeoFix, () => {}, {
+              enableHighAccuracy: true,
+              maximumAge: 0,
+              timeout: 12000
+            });
+          }
+        } catch (_) {}
+      }
+
+      function tickMovement(dtSec) {
+        if (state.tripActive) {
+          state.tripDurationSec = (Number(state.tripDurationSec) || 0) + dtSec;
+          if (liveSpeedKmh < 1.5) {
+            liveSpeedKmh = 0;
+          } else if (liveSpeedKmh > (Number(state.tripMaxSpeedKmh) || 0)) {
+            state.tripMaxSpeedKmh = liveSpeedKmh;
+          }
+        }
+      }
+
+      setInterval(() => {
+        if (state.tripActive) {
+          tickMovement(1);
+          saveState();
+          renderGps();
+          renderService();
+        }
+      }, 1000);
+
+      document.getElementById("btnToggleTrip").onclick = () => {
+        const veh = getActiveVehicle();
+        if (!state.tripActive) {
+          state.tripActive = true;
+          liveSpeedKmh = 0;
+          lastFixLat = null;
+          lastFixLng = null;
+          lastFixTime = null;
+          startGeoWatch();
+        } else {
+          state.tripActive = false;
+          stopGeoWatch();
+          if (state.tripDistanceKm > 0 || state.tripDurationSec > 0) {
+            veh.history = veh.history || [];
+            veh.history.unshift({
+              vehicleName: veh.name,
+              distanceKm: state.tripDistanceKm,
+              durationSec: state.tripDurationSec,
+              date: new Date().toLocaleString()
+            });
+            state.tripDistanceKm = 0;
+            state.tripDurationSec = 0;
+            state.tripMaxSpeedKmh = 0;
+          }
+        }
+        saveState();
+        applyTranslations();
+        renderGps();
+        renderHistory();
+      };
+
+      document.getElementById("btnCalibrateGps").onclick = () => {
+        if (navigator.geolocation && typeof navigator.geolocation.getCurrentPosition === "function") {
+          try {
+            navigator.geolocation.getCurrentPosition(pos => {
+              if (pos && pos.coords) {
+                state.lat = Number(pos.coords.latitude) || state.lat;
+                state.lng = Number(pos.coords.longitude) || state.lng;
+                lastFixLat = state.lat;
+                lastFixLng = state.lng;
+                lastFixTime = Date.now();
+              }
+              saveState();
+              initMap();
+              renderGps();
+              showToast(t("toastCalibrated"));
+            }, () => {
+              saveState();
+              initMap();
+              renderGps();
+              showToast(t("toastCalibrated"));
+            }, {
+              enableHighAccuracy: true,
+              maximumAge: 0,
+              timeout: 10000
+            });
+            return;
+          } catch (_) {}
+        }
+        initMap();
+        renderGps();
+        showToast(t("toastCalibrated"));
+      };
+
+      document.getElementById("btnCenterMap").onclick = () => {
+        initMap();
+        if (map) {
+          try { map.setView([state.lat, state.lng], 15); } catch (_) {}
+        }
+      };
+
+      // Drawer & Swipe Gesture
+      const drawer = document.getElementById("sideDrawer");
+      const overlay = document.getElementById("drawerOverlay");
+      function openDrawer() {
+        drawer.classList.add("open");
+        overlay.classList.add("open");
+      }
+      function closeDrawer() {
+        drawer.classList.remove("open");
+        overlay.classList.remove("open");
+      }
+
+      document.getElementById("btnOpenDrawer").onclick = openDrawer;
+      document.getElementById("btnDrawerHint").onclick = openDrawer;
+      document.getElementById("btnCloseDrawer").onclick = closeDrawer;
+      overlay.onclick = closeDrawer;
+
+      let touchStartX = 0;
+      let touchStartY = 0;
+      document.addEventListener("touchstart", (e) => {
+        if (!e.touches || !e.touches[0]) return;
+        touchStartX = e.touches[0].clientX;
+        touchStartY = e.touches[0].clientY;
+      }, { passive: true });
+
+      document.addEventListener("touchend", (e) => {
+        if (!e.changedTouches || !e.changedTouches[0]) return;
+        const dx = e.changedTouches[0].clientX - touchStartX;
+        const dy = e.changedTouches[0].clientY - touchStartY;
+        if (Math.abs(dx) > 75 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+          if (dx > 0 && touchStartX < 80) openDrawer();
+          else if (dx < 0 && drawer.classList.contains("open")) closeDrawer();
+        }
+      }, { passive: true });
+
+      // Theme & Settings Controls
+      document.getElementById("btnThemeDark").onclick = () => {
+        state.themeMode = "dark";
+        saveState();
+        applyThemeAndStyle();
+      };
+      document.getElementById("btnThemeLight").onclick = () => {
+        state.themeMode = "light";
+        saveState();
+        applyThemeAndStyle();
+      };
+      document.getElementById("btnQuickTheme").onclick = () => {
+        state.themeMode = state.themeMode === "light" ? "dark" : "light";
+        saveState();
+        applyThemeAndStyle();
+      };
+
+      document.querySelectorAll(".uistyle-btn").forEach(btn => {
+        btn.onclick = () => {
+          state.uiStyle = btn.getAttribute("data-uistyle") || "follow";
+          saveState();
+          applyThemeAndStyle();
+        };
+      });
+
+      document.querySelectorAll(".unit-btn").forEach(btn => {
+        btn.onclick = () => {
+          state.unit = btn.getAttribute("data-unit") || "kmh";
+          saveState();
+          applyThemeAndStyle();
+          renderAll();
+        };
+      });
+
+      document.getElementById("langSelect").onchange = (e) => {
+        state.lang = e.target.value || "id";
+        saveState();
+        applyTranslations();
+        renderAll();
+      };
+
+      document.getElementById("btnPairBt").onclick = () => {
+        const name = document.getElementById("btDeviceInput").value.trim() || "Headset Touring";
+        state.btDevice = name;
+        state.btConnected = true;
+        state.intercomCh = document.getElementById("intercomChannelSelect").value;
+        saveState();
+        applyTranslations();
+        showToast(t("toastBtPaired") + name);
+      };
+
+      document.getElementById("chkAutoDuck").onchange = (e) => {
+        state.autoDuck = !!e.target.checked;
+        saveState();
+      };
+      document.getElementById("micSourceSelect").onchange = (e) => {
+        state.micSource = e.target.value;
+        saveState();
+      };
+      document.getElementById("speakerOutSelect").onchange = (e) => {
+        state.speakerOut = e.target.value;
+        saveState();
+      };
+      document.getElementById("micSensRange").oninput = (e) => {
+        state.micSens = Number(e.target.value) || 80;
+        document.getElementById("micSensVal").textContent = `${state.micSens}%`;
+        saveState();
+      };
+      document.getElementById("outVolRange").oninput = (e) => {
+        state.outVol = Number(e.target.value) || 85;
+        document.getElementById("outVolVal").textContent = `${state.outVol}%`;
+        saveState();
+      };
+
+      document.getElementById("btnTestMic").onclick = () => showToast(t("toastMicOk"));
+      document.getElementById("btnTestAudio").onclick = () => {
+        try {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) {
+            const ctx = new AudioCtx();
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.frequency.value = 660;
+            gain.gain.value = Math.min(0.15, (Number(state.outVol) || 85) / 600);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start();
+            setTimeout(() => { osc.stop(); ctx.close().catch(() => {}); }, 180);
+          }
+        } catch (_) {}
+        showToast(t("toastAudioOk"));
+      };
+
+      // Tabs
+      window.switchTab = function (tabName) {
+        state.activeTab = tabName;
+        saveState();
+        document.querySelectorAll(".tab-panel").forEach(p => p.classList.add("hidden"));
+        const panel = document.getElementById(`tab-${tabName}`);
+        if (panel) panel.classList.remove("hidden");
+
+        document.querySelectorAll(".nav-btn, .mob-nav").forEach(btn => {
+          const isCur = btn.getAttribute("data-tab") === tabName;
+          btn.style.color = isCur ? "var(--accent)" : "";
+          if (btn.classList.contains("nav-btn")) {
+            btn.style.backgroundColor = isCur ? "rgba(234, 179, 8, 0.16)" : "";
+          }
+        });
+
+        if (tabName === "gps") {
+          setTimeout(initMap, 50);
+        } else if (tabName === "fuel") {
+          searchFuelStations();
+        } else if (tabName === "room") {
+          renderRoom();
+        } else if (tabName === "history") {
+          renderHistory();
+        }
+      };
+
+      document.querySelectorAll("[data-tab]").forEach(btn => {
+        btn.onclick = () => switchTab(btn.getAttribute("data-tab"));
+      });
+
+      function escapeHtml(str) {
+        return String(str || "")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+
+      function renderAll() {
+        renderGps();
+        renderService();
+        renderRoom();
+        renderHistory();
+      }
+
+      // Boot
+      applyThemeAndStyle();
+      applyTranslations();
+      renderAll();
+      switchTab(state.activeTab || "gps");
+      setTimeout(initMap, 100);
+    })();
+  </script>
+</body>
+</html>
